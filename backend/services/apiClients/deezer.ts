@@ -271,6 +271,18 @@ export function getDeezerPreviewLink(trackId: string) {
   });
 }
 
+// The artist, title and length of a Deezer track, so another preview source
+// can look for the same song when Deezer has no clip for it.
+export async function getDeezerTrackIdentity(trackId: string) {
+  const track = await deezerGet(deezerTrackSchema, `/track/${trackId}`, { timeoutMs: 3000 });
+  if (!track?.artist?.name || !track.title) return null;
+  return {
+    artistName: track.artist.name,
+    trackName: track.title,
+    durationMs: track.duration ? track.duration * 1000 : null,
+  };
+}
+
 const nameKey = (value: unknown) =>
   normalizeTitle(value) ||
   String(value ?? "")

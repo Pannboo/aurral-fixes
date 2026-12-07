@@ -4,7 +4,8 @@ import type { AppEnv } from "../middleware/requestUser.ts";
 import * as v from "valibot";
 import { requireStreamAuth } from "../middleware/guards.ts";
 import { validate } from "../middleware/validate.ts";
-import { deezerPreviewLinkFor, getDeezerPreviewLink } from "../services/apiClients/deezer.ts";
+import { getDeezerPreviewLink } from "../services/apiClients/deezer.ts";
+import { previewLinkFor, previewLinkForDeezerTrack } from "../services/previews.ts";
 
 const previewNotFound = { error: "Preview not found" };
 
@@ -23,7 +24,7 @@ export default new Hono<AppEnv>()
     ),
     async (c) => {
       const { artist, track, durationMs } = c.req.valid("query");
-      const link = await deezerPreviewLinkFor({
+      const link = await previewLinkFor({
         artistName: artist,
         trackName: track,
         durationMs,
@@ -36,10 +37,14 @@ export default new Hono<AppEnv>()
     const trackId = c.req.param("file").slice(0, -".mp3".length);
     if (!/^\d{1,20}$/.test(trackId)) return c.json(previewNotFound, 404);
     try {
-      const link = await getDeezerPreviewLink(trackId);
+      const download = c.req.query("download") !== undefined;
+      // A download serves Deezer's MP3 itself; playback can fall back to iTunes.
+      const link = download
+        ? await getDeezerPreviewLink(trackId)
+        : await previewLinkForDeezerTrack(trackId);
       if (!link) return c.json(previewNotFound, 404);
       c.header("Cache-Control", "no-store");
-      if (c.req.query("download") === undefined) return c.redirect(link, 302);
+      if (!download) return c.redirect(link, 302);
       const clip = await http.get(link, { responseType: "buffer", timeoutMs: 20_000 });
       if (!Buffer.isBuffer(clip.data)) return c.json(previewNotFound, 404);
       return c.body(new Uint8Array(clip.data), 200, { "Content-Type": "audio/mpeg" });

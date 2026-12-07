@@ -9,7 +9,7 @@ import { streamQuery, streamSubsonicAudio } from "../../../services/subsonicTran
 import { canAccessJob, requirePlaylistAccessIfSignedIn } from "./utils.ts";
 import { sendViaNode } from "../../shared/sendViaNode.ts";
 import type { AppEnv } from "../../../middleware/requestUser.ts";
-import { deezerPreviewLinkFor } from "../../../services/apiClients/deezer.ts";
+import { previewLinkFor } from "../../../services/previews.ts";
 
 export default new Hono<AppEnv>()
   .basePath("/playlists")
@@ -44,7 +44,7 @@ export default new Hono<AppEnv>()
         return c.json({ error: "Track not found" }, 404);
       }
       if (job.status === "saved") {
-        const link = await deezerPreviewLinkFor(job).catch(() => null);
+        const link = await previewLinkFor(job).catch(() => null);
         return link ? c.redirect(link, 302) : c.json({ error: "No preview for this track" }, 404);
       }
       if (job.status !== "done") {

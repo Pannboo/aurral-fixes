@@ -197,7 +197,11 @@ test("a preview request with a duration plays the copy of that length or none", 
   assert.equal((await requestPreview(`${path}&durationMs=300000`)).status, 404);
   assert.equal((await requestPreview(`${path}&durationMs=abc`)).status, 400);
   assert.equal((await requestPreview(`${path}&durationMs=0`)).status, 400);
-  assert.deepEqual(requests, ["https://api.deezer.com/search", "https://api.deezer.com/track/16"]);
+  // The 300000 request finds no Deezer copy, so it also asks iTunes.
+  assert.deepEqual(
+    requests.filter((url) => url.startsWith("https://api.deezer.com/") && !url.endsWith("/infos")),
+    ["https://api.deezer.com/search", "https://api.deezer.com/track/16"],
+  );
 });
 
 test("a friend's cover is looked up by name once, and a miss isn't asked again", async () => {
