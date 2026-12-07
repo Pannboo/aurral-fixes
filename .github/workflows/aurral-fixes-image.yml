@@ -1,0 +1,63 @@
+# aurral-fixes: builds the homelab image from the `fixes` branch, which is
+# Aurral's main plus this fork's fixes. Pushes to ghcr.io/pannboo/aurral-fixes,
+# tagged with the upstream base, the run number and the commit. Upstream's
+# own workflows only run on `main`, which this fork never pushes to.
+name: aurral-fixes image
+
+on:
+  push:
+    branches: [fixes]
+  workflow_dispatch:
+
+concurrency:
+  group: aurral-fixes-image
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/pannboo/aurral-fixes
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - id: version
+        name: Name the build after the upstream release it starts from
+        run: |
+          git remote add upstream https://github.com/lklynet/aurral.git
+          git fetch --quiet --tags upstream
+          base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD | sed 's/^v//')
+          echo "version=${base}-fixes.${GITHUB_RUN_NUMBER}+${GITHUB_SHA:0:7}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${base}-fixes.${GITHUB_RUN_NUMBER}" >> "${GITHUB_OUTPUT}"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
+            ${{ env.IMAGE }}:latest
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          platforms: linux/amd64
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
+            GITHUB_REPO=lklynet/aurral
+            RELEASE_CHANNEL=nightly
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
